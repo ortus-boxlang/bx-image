@@ -1,56 +1,90 @@
 package ortus.boxlang.modules.image.bifs;
 
-import java.util.Set;
-
 import ortus.boxlang.modules.image.BoxImage;
 import ortus.boxlang.modules.image.util.KeyDictionary;
 import ortus.boxlang.runtime.bifs.BIF;
 import ortus.boxlang.runtime.bifs.BoxBIF;
+import ortus.boxlang.runtime.bifs.BoxMember;
 import ortus.boxlang.runtime.context.IBoxContext;
-import ortus.boxlang.runtime.dynamic.casters.IntegerCaster;
+import ortus.boxlang.runtime.dynamic.casters.DoubleCaster;
+import ortus.boxlang.runtime.dynamic.casters.StringCaster;
 import ortus.boxlang.runtime.scopes.ArgumentsScope;
 import ortus.boxlang.runtime.types.Argument;
-import ortus.boxlang.runtime.validation.Validator;
+import ortus.boxlang.runtime.types.BoxLangType;
+import ortus.boxlang.runtime.types.exceptions.BoxRuntimeException;
 
 @BoxBIF
+@BoxMember( type = BoxLangType.CUSTOM, customType = BoxImage.class, name = "rotate" )
 public class ImageRotate extends BIF {
 
-	// TODO add member function
-	// TODO the docs don't seem correct to me https://cfdocs.org/imagerotate
-	// it says there should be x,y arguments but I wasn't able to get them working in either lucee or adobe
-	/**
-	 * Constructor
-	 */
 	public ImageRotate() {
 		super();
+		// The short positional form binds angle to x and interpolation to y.
+		// Normalize it below, after the runtime has bound the long signature.
 		declaredArguments = new Argument[] {
-		    new Argument( true, "any", KeyDictionary.name ),
-		    new Argument( true, "numeric", KeyDictionary.angle, Set.of( Validator.REQUIRED, Validator.NON_EMPTY ) ),
+		    new Argument( false, "any", KeyDictionary.image ),
+		    new Argument( false, "numeric", KeyDictionary.x ),
+		    new Argument( false, "any", KeyDictionary.y ),
+		    new Argument( false, "numeric", KeyDictionary.angle ),
+		    new Argument( false, "string", KeyDictionary.interpolation, "nearest" ),
+		    new Argument( false, "any", KeyDictionary.name )
 		};
 	}
 
 	/**
-	 * Rotates the image by the specified angle in degrees.
+	 * Rotates an image using (image, angle [, interpolation]) or
+	 * (image, x, y, angle [, interpolation]). Named arguments support image and its legacy alias name.
 	 *
-	 * @param context   The context in which the BIF is being invoked.
-	 * @param arguments Argument scope for the BIF.
+	 * @param context   The execution context.
+	 * @param arguments The bound arguments.
 	 *
-	 * @argument.name The image or name of variable that references an image to rotate.
+	 * @argument.image The image or name of a variable that references an image.
 	 *
-	 * @argument.angle The angle of rotation in degrees.
+	 * @argument.name Legacy alias for image.
 	 *
-	 * @return The BoxImage instance after rotation.
+	 * @argument.x The x coordinate of the rotation pivot.
+	 *
+	 * @argument.y The y coordinate of the rotation pivot.
+	 *
+	 * @argument.angle The clockwise rotation angle in degrees.
+	 *
+	 * @argument.interpolation nearest (default), bilinear, or bicubic.
+	 *
+	 * @return The same image instance after rotation.
 	 */
 	public BoxImage _invoke( IBoxContext context, ArgumentsScope arguments ) {
-		BoxImage theImage = arguments.get( KeyDictionary.name ) instanceof BoxImage
-		    ? ( BoxImage ) arguments.get( KeyDictionary.name )
-		    : ( BoxImage ) context.getDefaultAssignmentScope().get( arguments.getAsString( KeyDictionary.name ) );
+		Object source = arguments.get( KeyDictionary.image );
+		if ( source == null ) {
+			source = arguments.get( KeyDictionary.name );
+		}
+		if ( source == null ) {
+			throw new BoxRuntimeException( "ImageRotate requires an image (or its legacy alias name)." );
+		}
+		Object resolved = source instanceof BoxImage ? source : context.getDefaultAssignmentScope().get( StringCaster.cast( source ) );
+		if ( ! ( resolved instanceof BoxImage theImage ) ) {
+			throw new BoxRuntimeException( "ImageRotate requires a valid image or the name of an image variable." );
+		}
 
-		theImage.rotate(
-		    IntegerCaster.cast( arguments.get( KeyDictionary.angle ) )
-		);
-
-		return theImage;
+		Object	angle			= arguments.get( KeyDictionary.angle );
+		Object	x				= arguments.get( KeyDictionary.x );
+		Object	y				= arguments.get( KeyDictionary.y );
+		String	interpolation	= arguments.getAsString( KeyDictionary.interpolation );
+		if ( arguments.isPositional() && angle == null ) {
+			if ( x == null ) {
+				throw new BoxRuntimeException( "ImageRotate requires an angle." );
+			}
+			return theImage.rotate( DoubleCaster.cast( x ), y == null ? interpolation : StringCaster.cast( y ) );
+		}
+		if ( angle == null ) {
+			throw new BoxRuntimeException( "ImageRotate requires an angle." );
+		}
+		if ( x == null && y == null ) {
+			return theImage.rotate( DoubleCaster.cast( angle ), interpolation );
+		}
+		if ( x == null || y == null ) {
+			throw new BoxRuntimeException( "ImageRotate requires both x and y when specifying a rotation pivot." );
+		}
+		return theImage.rotate( DoubleCaster.cast( x ), DoubleCaster.cast( y ), DoubleCaster.cast( angle ), interpolation );
 	}
 
 }

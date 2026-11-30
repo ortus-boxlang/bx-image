@@ -848,28 +848,81 @@ public class BoxImage implements IBoxBinaryRepresentable {
 	 * @return This BoxImage instance for method chaining
 	 */
 	public BoxImage rotate( int angle ) {
-		int				oldWidth		= this.image.getWidth();
-		int				oldHeight		= this.image.getHeight();
-		Rectangle		rect			= new Rectangle( 0, 0, this.image.getWidth(), this.image.getHeight() );
-		AffineTransform	rotate			= AffineTransform.getRotateInstance( Math.toRadians( angle ), 0, 0 );
-		Shape			rotated			= rotate.createTransformedShape( rect );
-		Rectangle		bounds			= rotated.getBounds();
-		int				newWidth		= Double.valueOf( bounds.getWidth() ).intValue();
-		int				newHeight		= Double.valueOf( bounds.getHeight() ).intValue();
+		return rotate( ( double ) angle, "nearest" );
+	}
 
-		BufferedImage	resizedImage	= new BufferedImage( newWidth, newHeight,
-		    this.image.getBufferedImage().getType() );
-		Graphics2D		resizedGraphics	= resizedImage.createGraphics();
+	/**
+	 * Rotates around the image center with the requested interpolation.
+	 * Preserves the canvas and pixel alignment of the original single-angle operation.
+	 *
+	 * @param angle         The clockwise rotation angle in degrees
+	 * @param interpolation nearest, bilinear, or bicubic
+	 *
+	 * @return This image for method chaining
+	 */
+	public BoxImage rotate( double angle, String interpolation ) {
+		int				oldWidth	= this.image.getWidth();
+		int				oldHeight	= this.image.getHeight();
+		Rectangle		rect		= new Rectangle( 0, 0, this.image.getWidth(), this.image.getHeight() );
+		AffineTransform	rotate		= AffineTransform.getRotateInstance( Math.toRadians( angle ), 0, 0 );
+		Shape			rotated		= rotate.createTransformedShape( rect );
+		Rectangle		bounds		= rotated.getBounds();
+		int				newWidth	= Double.valueOf( bounds.getWidth() ).intValue();
+		int				newHeight	= Double.valueOf( bounds.getHeight() ).intValue();
 
-		resizedGraphics.fillRect( 0, 0, newWidth, newHeight );
-		resizedGraphics.setTransform( rotate );
-		resizedGraphics.setTransform( AffineTransform.getRotateInstance( Math.toRadians( angle ), newWidth / 2, newHeight / 2 ) );
-		resizedGraphics.drawImage( this.image.getBufferedImage(), ( newWidth - oldWidth ) / 2, ( newHeight - oldHeight ) / 2, null );
-		resizedGraphics.dispose();
+		AffineTransform	transform	= AffineTransform.getRotateInstance( Math.toRadians( angle ), newWidth / 2, newHeight / 2 );
+		transform.translate( ( newWidth - oldWidth ) / 2, ( newHeight - oldHeight ) / 2 );
+		return rotateImage( transform, newWidth, newHeight, interpolation );
+	}
 
-		this.image = new Image( resizedImage );
+	/**
+	 * Rotates around an explicit pivot using nearest-neighbor interpolation.
+	 *
+	 * @param x     The pivot x coordinate
+	 * @param y     The pivot y coordinate
+	 * @param angle The clockwise angle in degrees
+	 *
+	 * @return This image for method chaining
+	 */
+	public BoxImage rotate( double x, double y, double angle ) {
+		return rotate( x, y, angle, "nearest" );
+	}
+
+	/**
+	 * Rotates around an explicit pivot and expands the canvas to the rotated bounds.
+	 * The bounds are translated to the new canvas origin so that no content is clipped.
+	 *
+	 * @param x             The pivot x coordinate
+	 * @param y             The pivot y coordinate
+	 * @param angle         The clockwise angle in degrees
+	 * @param interpolation nearest, bilinear, or bicubic
+	 *
+	 * @return This image for method chaining
+	 */
+	public BoxImage rotate( double x, double y, double angle, String interpolation ) {
+		AffineTransform	rotation	= AffineTransform.getRotateInstance( Math.toRadians( angle ), x, y );
+		Rectangle		bounds		= rotation.createTransformedShape( new Rectangle( 0, 0, getWidth(), getHeight() ) ).getBounds();
+		AffineTransform	transform	= AffineTransform.getTranslateInstance( -bounds.getX(), -bounds.getY() );
+		transform.concatenate( rotation );
+		return rotateImage( transform, bounds.width, bounds.height, interpolation );
+	}
+
+	private BoxImage rotateImage( AffineTransform transform, int width, int height, String interpolation ) {
+		if ( interpolation == null || ! ( interpolation.equalsIgnoreCase( "nearest" ) || interpolation.equalsIgnoreCase( "bilinear" )
+		    || interpolation.equalsIgnoreCase( "bicubic" ) ) ) {
+			throw new BoxRuntimeException( "ImageRotate interpolation must be nearest, bilinear, or bicubic." );
+		}
+		BufferedImage	rotatedImage	= new BufferedImage( width, height, this.image.getBufferedImage().getType() );
+		Graphics2D		rotatedGraphics	= rotatedImage.createGraphics();
+		try {
+			rotatedGraphics.fillRect( 0, 0, width, height );
+			rotatedGraphics.setRenderingHint( RenderingHints.KEY_INTERPOLATION, EnumConverterUtil.getInterpolation( interpolation ) );
+			rotatedGraphics.drawImage( this.image.getBufferedImage(), transform, null );
+		} finally {
+			rotatedGraphics.dispose();
+		}
+		this.image = new Image( rotatedImage );
 		this.cacheGraphics();
-
 		return this;
 	}
 

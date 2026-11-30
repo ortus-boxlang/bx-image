@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The documentation of `getIPTCTag()` on a metadata handle: several values of a repeatable tag such as `Keywords` come back joined with `;`, the same as `ImageGetIPTCTag()`.
+- BL-2825 imageRotate compatibility/enhancements
 
 ## [1.17.0] - 2026-11-25
 
