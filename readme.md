@@ -146,7 +146,10 @@ img.scaleToFit(size)                         // Fit to width, maintain aspect ra
 img.scaleToFit(width, height)                // Fit within rectangular bounds
 img.scaleToFit(width, height, interpolation) // With custom interpolation
 img.crop(x, y, width, height)                // Extract region
-img.rotate(angle)                            // Rotate degrees
+img.rotate(angle)                            // Rotate clockwise in degrees
+img.rotate(angle, interpolation)             // nearest (default), bilinear, or bicubic
+img.rotate(x, y, angle)                       // Rotate around an explicit pivot
+img.rotate(x, y, angle, interpolation)        // Explicit pivot with interpolation
 img.flip("horizontal")                       // Flip horizontal
 img.flip("vertical")                         // Flip vertical
 img.flip("diagonal")                         // Flip along main diagonal (transpose)
@@ -159,6 +162,16 @@ img.rotateDrawingAxis(angle)                 // Rotate drawing axis
 img.translateDrawingAxis(x, y)               // Translate drawing axis
 img.shearDrawingAxis(shearX, shearY)         // Shear drawing axis
 ```
+
+Rotation expands the canvas to fit the rotated image. The `ImageRotate()` function accepts the same arguments with the image first:
+
+```javascript
+ImageRotate(img, 90)
+ImageRotate(img, 200, 150, 90, "bilinear")
+ImageRotate(image=img, x=200, y=150, angle=90)
+```
+
+Named function calls accept `image` or its backward-compatible alias `name` for the image argument.
 
 #### Filters & Effects
 
