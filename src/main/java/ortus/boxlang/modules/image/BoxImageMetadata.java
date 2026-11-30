@@ -566,14 +566,19 @@ public class BoxImageMetadata {
 	}
 
 	/**
-	 * The local file behind a source URI, resolved the way {@link BoxImage#getInputStream(URI)} opens
-	 * it (everything that is not http(s) is a file).
+	 * The local file behind a source URI. File URIs are converted directly to native paths;
+	 * scheme-less paths retain the runtime's file-path normalization.
 	 *
 	 * @return The path, or null for a URL
 	 */
 	private static Path localFile( URI uri ) {
 		if ( uri.toString().toLowerCase( Locale.ROOT ).startsWith( "http" ) ) {
 			return null;
+		}
+		if ( "file".equalsIgnoreCase( uri.getScheme() ) ) {
+			// Keep the URI's drive/authority and decode it once. getPath() is not a native Windows path,
+			// and older runtimes' createFileUri() re-prefixes an existing file URI.
+			return Path.of( uri );
 		}
 		return Path.of( FileSystemUtil.createFileUri( uri.toString() ).getPath() );
 	}

@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 
@@ -29,6 +30,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import ortus.boxlang.modules.image.BaseIntegrationTest;
 import ortus.boxlang.runtime.scopes.Key;
@@ -114,6 +117,31 @@ public class ImageReadMetadataStreamingTest extends BaseIntegrationTest {
 		long	copySize	= Files.size( Paths.get( copy ) );
 		assertThat( copySize ).isGreaterThan( sourceSize - 4096 );
 		assertThat( copySize ).isLessThan( sourceSize + 4096 );
+	}
+
+	@DisplayName( "Local metadata paths and file URIs stream and write in place on every platform" )
+	@ParameterizedTest( name = "{0}" )
+	@ValueSource( strings = { "relative", "absolute", "forward-slashes", "file-uri" } )
+	public void testLocalSourceForms( String sourceForm ) throws IOException {
+		Path	file	= Paths.get( copy( "streamed-" + sourceForm + " # %.jpg" ) );
+		String	source	= switch ( sourceForm ) {
+							case "relative" -> file.toString();
+							case "absolute" -> file.toAbsolutePath().toString();
+							case "forward-slashes" -> file.toAbsolutePath().toString().replace( '\\', '/' );
+							case "file-uri" -> file.toUri().toString();
+							default -> throw new IllegalArgumentException( sourceForm );
+						};
+		// Pass paths as values so BoxLang does not interpret the filename's # as interpolation.
+		variables.put( Key.of( "metadataSource" ), source );
+		variables.put( Key.of( "metadataFile" ), file.toAbsolutePath().toString() );
+		runtime.executeSource( """
+		                       meta = ImageReadMetadata( metadataSource );
+		                       software = meta.getExifTag( "Software" );
+		                       meta.setExifTag( "Artist", "Path regression" ).write();
+		                       artist = ImageReadMetadata( metadataFile ).getExifTag( "Artist" );
+		                       """, context );
+		assertThat( variables.get( Key.of( "software" ) ) ).isEqualTo( "GIMP 2.10.34" );
+		assertThat( variables.get( Key.of( "artist" ) ) ).isEqualTo( "Path regression" );
 	}
 
 	@DisplayName( "toBinary() holds the image in memory and keeps the maxBytes limit" )
