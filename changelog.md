@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-11-30
+
 ### Changed
 
 - `ImageReadMetadata()` streams local files instead of loading them into memory: pixymeta reads a JPEG only up to the image data (other formats to the end of the file), `getExif()` and `getIPTC()` read the file as a stream (with pending changes through a temporary copy), and `write()` copies the image data from the file. `maxBytes` therefore no longer limits local files here, nor the functions that open a handle on a path (`ImageGetXMP()`, `ImageSetExifTag()`, `ImageSetIPTCTag()`, `ImageSetXMP()`, `ImageRemoveMetadata()`, `ImageStripMetadata()` and the `MetaData` variants). It still applies to URLs and to `toBinary()` / `toBase64()`, which hold the whole image in memory.
@@ -208,7 +210,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First iteration of this module
 
-[unreleased]: https://github.com/ortus-boxlang/bx-image/compare/v1.17.0...HEAD
+[unreleased]: https://github.com/ortus-boxlang/bx-image/compare/v1.18.0...HEAD
+[1.18.0]: https://github.com/ortus-boxlang/bx-image/compare/v1.17.0...v1.18.0
 [1.17.0]: https://github.com/ortus-boxlang/bx-image/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/ortus-boxlang/bx-image/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/ortus-boxlang/bx-image/compare/v1.14.0...v1.15.0
