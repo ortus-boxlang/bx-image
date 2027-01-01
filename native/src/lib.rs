@@ -14,7 +14,7 @@ use std::{
     ffi::c_void,
     io::{Read, Write},
     path::Path,
-    sync::{Arc, OnceLock},
+    sync::{Arc, LazyLock, OnceLock},
 };
 
 /// Type identifier of the native image object, checked by the host on every `object_data` call.
@@ -253,20 +253,9 @@ fn looks_like_svg(path: &str, data: &[u8]) -> bool {
     text.starts_with("<svg") || (text.starts_with('<') && text.contains("<svg"))
 }
 
-/// System fonts for SVG text, loaded once on first use and shared by every SVG read afterwards.
-///
-/// # Returns
-/// A shared handle to the system font database.
-fn font_database() -> Arc<usvg::fontdb::Database> {
-    static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-    FONTS
-        .get_or_init(|| {
-            let mut db = usvg::fontdb::Database::new();
-            db.load_system_fonts();
-            Arc::new(db)
-        })
-        .clone()
-}
+/// System fonts for SVG text, loaded when text first needs one and shared by every SVG read
+/// afterwards.
+static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
 
 /// Size an SVG renders at when no size is asked for, the same rule as the JVM backend: its own size
 /// when the root declares a viewBox or an absolute width and height, otherwise 512 x 512.
@@ -375,12 +364,12 @@ fn decode_limited(
         if !allowed("SVG") {
             return Err("SVG is not an allowed input format".into());
         }
-        let options = usvg::Options {
-            fontdb: font_database(),
-            ..usvg::Options::default()
+        let resolvers = usvg::Resolvers {
+            font: &*FONTS,
+            ..usvg::Resolvers::default()
         };
-        let tree =
-            usvg::Tree::from_data(data, &options).map_err(|e| format!("invalid SVG: {e}"))?;
+        let tree = usvg::Tree::from_data(data, &usvg::Options::default(), &resolvers)
+            .map_err(|e| format!("invalid SVG: {e}"))?;
         let (width, height) = svg_intrinsic_size(data, &tree);
         if width as u64 * height as u64 > max_pixels {
             return Err("Image exceeds pixel limit".into());
@@ -1493,6 +1482,14 @@ mod tests {
         assert_eq!(px(&boxed, 0, 20), [255, 0, 0, 255]);
         assert_eq!(px(&boxed, 39, 20), [0, 0, 255, 255]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    /// SVG text is drawn with a system font; without one the area would stay empty.
+    fn draws_svg_text() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><text x="4" y="32" font-family="sans-serif" font-size="32">Hi</text></svg>"##;
+        let img = decode("text.svg", svg).unwrap();
+        assert!(img.pixels.chunks(4).any(|p| p[3] > 0));
     }
 
     #[test]
