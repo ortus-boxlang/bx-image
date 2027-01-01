@@ -12,8 +12,8 @@ updates:
     schedule:
       interval: "monthly"
 
-  # NPM
-  - package-ecosystem: "npm"
-    directory: "/" # adjust if needed
+  # Rust (the MatchBox native plugin)
+  - package-ecosystem: "cargo"
+    directory: "/native"
     schedule:
       interval: "monthly"

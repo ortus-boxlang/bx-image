@@ -148,26 +148,20 @@ jobs:
             changelog.md
 
       - name: Upload Distributions to S3
-        uses: jakejarvis/s3-sync-action@master
-        with:
-          args: --acl public-read
         env:
-          AWS_S3_BUCKET: "downloads.ortussolutions.com"
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_ACCESS_SECRET }}
-          SOURCE_DIR: "build/distributions"
-          DEST_DIR: "ortussolutions/boxlang-modules/${{ env.MODULE_ID }}/${{ env.VERSION }}"
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          aws s3 sync "build/distributions" "s3://downloads.ortussolutions.com/ortussolutions/boxlang-modules/${MODULE_ID}/${VERSION}" --acl public-read --no-progress
 
       - name: Upload API Docs to S3
-        uses: jakejarvis/s3-sync-action@master
-        with:
-          args: --acl public-read
         env:
-          AWS_S3_BUCKET: "apidocs.ortussolutions.com"
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_ACCESS_SECRET }}
-          SOURCE_DIR: "build/docs/javadoc"
-          DEST_DIR: "boxlang-modules/${{ env.MODULE_ID }}/${{ env.VERSION }}"
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          aws s3 sync "build/docs/javadoc" "s3://apidocs.ortussolutions.com/boxlang-modules/${MODULE_ID}/${VERSION}" --acl public-read --no-progress
 
       - name: Publish to ForgeBox
         run: |
@@ -176,7 +170,7 @@ jobs:
           cd $GITHUB_WORKSPACE
 
       - name: Create Github Release
-        uses: taiki-e/create-gh-release-action@v1.11.0
+        uses: taiki-e/create-gh-release-action@v1.12.0
         continue-on-error: true
         if: env.SNAPSHOT == 'false'
         id: create_release
