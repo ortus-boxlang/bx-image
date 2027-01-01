@@ -106,6 +106,18 @@ try {
     if (fileExists(output)) { fileDelete(output); }
 }
 
+// Binary, Base64 and data URI input. The literal is quadrants.png: MatchBox cannot read binary files.
+encoded = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAGUlEQVR42mP4z8DwHxljgTRXgCaPAeigAADMMJ9hK4UmRgAAAABJRU5ErkJggg==";
+bytes = toBinary( encoded );
+assert imageNew( bytes ).info().width == 8;
+assert isImageData( bytes );
+assert isImageData( encoded );
+assert isImageData( "data:image/png;base64," & encoded );
+assert !isImageData( fixtures & "quadrants.png" );
+assert !isImageData( toBinary( toBase64( "not an image" ) ) );
+assert !isImageData( "" );
+assert !isImageData();
+
 // Errors
 assertFailsToLoad( fixtures & "does-not-exist.png", "missing file" );
 assertFailsToLoad( fixtures & "broken.svg", "malformed SVG" );

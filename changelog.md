@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `isImageData( data )` checks whether binary data, a Base64 string or a data URI decodes to an image. It never reads file paths or URLs.
+- `ImageNew()` accepts binary image data as its source.
+- `isImageData()` and binary input to `imageNew()` also work on the MatchBox backend.
+
+### Fixed
+
+- `ImageGetBlob()` returns the bytes in the format of the source image, instead of always JPEG. Images without a source format are encoded as PNG.
+
 ## [1.18.0] - 2026-11-30
 
 ### Changed

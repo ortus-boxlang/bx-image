@@ -4,13 +4,17 @@
 //!
 //! Every function, public or private, carries a doc comment; `cargo clippy` checks it.
 #![warn(missing_docs, clippy::missing_docs_in_private_items)]
+use base64::{
+    Engine, alphabet,
+    engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
+};
 use matchbox_plugin_sdk::*;
 use resvg::{tiny_skia, usvg};
 use std::{
     ffi::c_void,
     io::{Read, Write},
     path::Path,
-    sync::{Arc, OnceLock},
+    sync::{Arc, LazyLock, OnceLock},
 };
 
 /// Type identifier of the native image object, checked by the host on every `object_data` call.
@@ -249,20 +253,9 @@ fn looks_like_svg(path: &str, data: &[u8]) -> bool {
     text.starts_with("<svg") || (text.starts_with('<') && text.contains("<svg"))
 }
 
-/// System fonts for SVG text, loaded once on first use and shared by every SVG read afterwards.
-///
-/// # Returns
-/// A shared handle to the system font database.
-fn font_database() -> Arc<usvg::fontdb::Database> {
-    static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
-    FONTS
-        .get_or_init(|| {
-            let mut db = usvg::fontdb::Database::new();
-            db.load_system_fonts();
-            Arc::new(db)
-        })
-        .clone()
-}
+/// System fonts for SVG text, loaded when text first needs one and shared by every SVG read
+/// afterwards.
+static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
 
 /// Size an SVG renders at when no size is asked for, the same rule as the JVM backend: its own size
 /// when the root declares a viewBox or an absolute width and height, otherwise 512 x 512.
@@ -371,12 +364,12 @@ fn decode_limited(
         if !allowed("SVG") {
             return Err("SVG is not an allowed input format".into());
         }
-        let options = usvg::Options {
-            fontdb: font_database(),
-            ..usvg::Options::default()
+        let resolvers = usvg::Resolvers {
+            font: &*FONTS,
+            ..usvg::Resolvers::default()
         };
-        let tree =
-            usvg::Tree::from_data(data, &options).map_err(|e| format!("invalid SVG: {e}"))?;
+        let tree = usvg::Tree::from_data(data, &usvg::Options::default(), &resolvers)
+            .map_err(|e| format!("invalid SVG: {e}"))?;
         let (width, height) = svg_intrinsic_size(data, &tree);
         if width as u64 * height as u64 > max_pixels {
             return Err("Image exceeds pixel limit".into());
@@ -511,6 +504,63 @@ fn write_png(image: &Image, path: &str) -> Result<(), String> {
     output.flush().map_err(|e| e.to_string())
 }
 
+/// The limits on encoded input, read from the environment.
+struct InputPolicy {
+    /// Largest encoded size in bytes.
+    max_bytes: u64,
+    /// Largest pixel count.
+    max_pixels: u64,
+    /// Allowed input formats, upper case; empty allows all.
+    formats: Vec<String>,
+}
+
+/// Reads the native input policy from the `BX_IMAGE_*` environment variables.
+///
+/// # Errors
+/// When a limit is not a positive number.
+fn input_policy() -> Result<InputPolicy, String> {
+    Ok(InputPolicy {
+        max_bytes: read_limit("BX_IMAGE_MAX_BYTES", 64 * 1024 * 1024)?,
+        max_pixels: read_limit("BX_IMAGE_MAX_PIXELS", MAX_PIXELS)?.min(MAX_PIXELS),
+        formats: std::env::var("BX_IMAGE_READ_FORMATS")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.trim().to_ascii_uppercase())
+            .collect(),
+    })
+}
+
+/// Decodes encoded image bytes held in memory, under the input policy. The image has no source path.
+///
+/// # Errors
+/// When the data is empty, over a limit or not a readable image.
+fn decode_bytes(data: &[u8]) -> Result<Image, String> {
+    let policy = input_policy()?;
+    if data.is_empty() || data.len() as u64 > policy.max_bytes {
+        return Err("Input must be image data within the byte limit".into());
+    }
+    let mut image = decode_limited("", data, policy.max_pixels, &policy.formats)?;
+    image.source = None;
+    Ok(image)
+}
+
+/// The bytes of a Base64 string or data URI, decoded as leniently about padding as the JVM.
+///
+/// # Errors
+/// When the text is not Base64.
+fn base64_bytes(text: &str) -> Result<Vec<u8>, String> {
+    let encoded = match text.split_once(',') {
+        Some((head, tail)) if head.starts_with("data:") => tail,
+        _ => text,
+    };
+    let engine = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+    );
+    engine.decode(encoded).map_err(|e| e.to_string())
+}
+
 /// Reads and decodes a local image file for `imageRead( path )` and `imageNew( path )`.
 /// A `file://` prefix is accepted.
 ///
@@ -535,14 +585,11 @@ fn read(path: &str) -> Result<Image, String> {
         ));
     }
     let file = path.strip_prefix("file://").unwrap_or(path);
-    let max_bytes = read_limit("BX_IMAGE_MAX_BYTES", 64 * 1024 * 1024)?;
-    let max_pixels = read_limit("BX_IMAGE_MAX_PIXELS", MAX_PIXELS)?.min(MAX_PIXELS);
-    let formats = std::env::var("BX_IMAGE_READ_FORMATS")
-        .unwrap_or_default()
-        .split(',')
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| s.trim().to_ascii_uppercase())
-        .collect::<Vec<_>>();
+    let InputPolicy {
+        max_bytes,
+        max_pixels,
+        formats,
+    } = input_policy()?;
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     safe_open_options(&mut options)?;
@@ -726,6 +773,13 @@ fn pixel_mode(mode: &str) -> Result<PixelMode, String> {
 static TYPES: OnceLock<&'static TypesV1> = OnceLock::new();
 /// The host's `matchbox.collections.v1` table, stored by [`matchbox_plugin_init_v1`].
 static COLLECTIONS: OnceLock<&'static CollectionsV1> = OnceLock::new();
+/// The host's binary value capability, set once at initialisation.
+static BYTES: OnceLock<&'static BytesV1> = OnceLock::new();
+
+/// The binary value capability.
+fn bytes() -> &'static BytesV1 {
+    BYTES.get().expect("bytes capability initialised")
+}
 /// The types capability, for reading a value's kind.
 ///
 /// # Returns
@@ -931,11 +985,11 @@ bif!(
 });
 
 bif!(
-    /// `imageNew( [source], [width], [height], [imageType], [color] )`: copies an image, reads a
-    /// path, or with an empty `source` creates a blank image (see [`blank`]).
+    /// `imageNew( [source], [width], [height], [imageType], [color] )`: copies an image, decodes
+    /// binary data, reads a path, or with an empty `source` creates a blank image (see [`blank`]).
     ///
     /// # Arguments (BoxLang)
-    /// * `source` - an image to copy, a file path, or `""` (the default) for a blank image
+    /// * `source` - an image to copy, binary image data, a file path, or `""` (the default) for a blank image
     /// * `width` - blank image width, required for a blank image
     /// * `height` - blank image height, required for a blank image
     /// * `imageType` - `rgb` (default), `argb` or `grayscale`
@@ -945,7 +999,14 @@ bif!(
     /// A new image.
     image_new, |call| {
     let source = call.argument(0)?;
-    if call.kind(types(), source)? == Kind::Other {
+    let kind = call.kind(types(), source)?;
+    if kind == Kind::Binary {
+        let data = call.bytes(bytes(), source)?;
+        let image = decode_bytes(&data)
+            .map_err(|e| format!("Unable to load image from binary data: {e}"))?;
+        return new_object(&call, image);
+    }
+    if kind == Kind::Other {
         let copy = image_arg(&call, 0)?.clone();
         return new_object(&call, copy);
     }
@@ -961,6 +1022,25 @@ bif!(
     let image_type = string_or_default(&call, call.argument(3)?, "rgb")?;
     let color = string_or_default(&call, call.argument(4)?, "black")?;
     new_object(&call, blank(width, height, &image_type, &color)?)
+});
+
+bif!(
+    /// `isImageData( [data] )`: whether binary data, a Base64 string or a data URI decodes to an
+    /// image. Paths and URLs are never read, and bad input is `false`, not an error.
+    ///
+    /// # Arguments (BoxLang)
+    /// * `data` - the binary data, Base64 string or data URI
+    ///
+    /// # Returns (BoxLang)
+    /// A boolean.
+    is_image_data, |call| {
+    let value = call.argument(0)?;
+    let data = match call.kind(types(), value)? {
+        Kind::Binary => call.bytes(bytes(), value).ok(),
+        Kind::String => base64_bytes(&call.string(value)?).ok(),
+        _ => None,
+    };
+    call.bool_new(data.is_some_and(|data| decode_bytes(&data).is_ok()))
 });
 
 bif!(
@@ -1103,13 +1183,20 @@ pub unsafe extern "C" fn matchbox_plugin_init_v1(host: *const HostV1, ctx: Conte
     let capabilities = unsafe {
         require_values(host, ctx)
             .and_then(|_| require_types(host, ctx))
-            .and_then(|types| Ok((types, require_collections(host, ctx)?)))
+            .and_then(|types| {
+                Ok((
+                    types,
+                    require_collections(host, ctx)?,
+                    require_bytes(host, ctx)?,
+                ))
+            })
     };
-    let Ok((types, collections)) = capabilities else {
+    let Ok((types, collections, bytes)) = capabilities else {
         return 1;
     };
     let _ = TYPES.set(types);
     let _ = COLLECTIONS.set(collections);
+    let _ = BYTES.set(bytes);
     let host = unsafe { &*host };
     let functions = [
         (
@@ -1123,6 +1210,10 @@ pub unsafe extern "C" fn matchbox_plugin_init_v1(host: *const HostV1, ctx: Conte
         (
             r#"{"name":"imageNew","arguments":[{"name":"source","default":""},{"name":"width","default":null},{"name":"height","default":null},{"name":"imageType","default":"rgb"},{"name":"color","default":"black"}]}"#,
             image_new as Invoke,
+        ),
+        (
+            r#"{"name":"isImageData","arguments":[{"name":"data","default":null}]}"#,
+            is_image_data as Invoke,
         ),
         (
             r#"{"name":"imageResize","arguments":[{"name":"name","required":true},{"name":"width","default":null},{"name":"height","default":null},{"name":"interpolation","default":"bilinear"},{"name":"blurFactor","default":1}]}"#,
@@ -1192,6 +1283,27 @@ mod tests {
     fn px(image: &Image, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * image.width + x) * 4) as usize;
         image.pixels[i..i + 4].try_into().unwrap()
+    }
+
+    #[test]
+    /// Bytes decode without a source, and anything else is refused.
+    fn decodes_bytes_in_memory() {
+        let data = png(3, 2, |_, _| [255, 0, 0, 255]);
+        let image = decode_bytes(&data).unwrap();
+        assert_eq!((image.width, image.height), (3, 2));
+        assert!(image.source.is_none());
+        assert!(decode_bytes(&data[..24]).is_err());
+        assert!(decode_bytes(b"not an image").is_err());
+        assert!(decode_bytes(&[]).is_err());
+    }
+
+    #[test]
+    /// Data URIs and unpadded Base64 decode; other text does not.
+    fn reads_base64_and_data_uris() {
+        assert_eq!(base64_bytes("aGk=").unwrap(), b"hi");
+        assert_eq!(base64_bytes("aGk").unwrap(), b"hi");
+        assert_eq!(base64_bytes("data:image/png;base64,aGk=").unwrap(), b"hi");
+        assert!(base64_bytes("not base64!").is_err());
     }
 
     #[test]
@@ -1370,6 +1482,22 @@ mod tests {
         assert_eq!(px(&boxed, 0, 20), [255, 0, 0, 255]);
         assert_eq!(px(&boxed, 39, 20), [0, 0, 255, 255]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    /// SVG text is drawn with the system fonts. It names an installed family, because the generic
+    /// ones such as `sans-serif` may point to fonts a machine does not have.
+    fn draws_svg_text() {
+        let mut fonts = usvg::fontdb::Database::new();
+        fonts.load_system_fonts();
+        let family = fonts.faces().next().expect("no system fonts").families[0]
+            .0
+            .clone();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><text x="4" y="32" font-family="'{family}'" font-size="32">Hi</text></svg>"#
+        );
+        let img = decode("text.svg", svg.as_bytes()).unwrap();
+        assert!(img.pixels.chunks(4).any(|p| p[3] > 0));
     }
 
     #[test]

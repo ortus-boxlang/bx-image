@@ -35,4 +35,23 @@ public class ImageGetBlobTest extends BaseIntegrationTest {
 		assertThat( ( ( byte[] ) variables.get( result ) ).length ).isGreaterThan( 100 );
 	}
 
+	@DisplayName( "It should keep the format of the source image" )
+	@Test
+	public void testKeepsSourceFormat() {
+		runtime.executeSource( """
+		                       result = binaryEncode( ImageRead( "src/test/resources/logo.png" ).getBlob(), "hex" ).left( 8 );
+		                       """, context );
+
+		assertThat( variables.get( result ).toString().toUpperCase() ).isEqualTo( "89504E47" );
+	}
+
+	@DisplayName( "It should encode a new image as PNG" )
+	@Test
+	public void testNewImageIsPng() {
+		runtime.executeSource( """
+		                       result = binaryEncode( ImageGetBlob( ImageNew( "", 4, 4, "argb" ) ), "hex" ).left( 8 );
+		                       """, context );
+
+		assertThat( variables.get( result ).toString().toUpperCase() ).isEqualTo( "89504E47" );
+	}
 }

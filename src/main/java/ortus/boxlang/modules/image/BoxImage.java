@@ -273,16 +273,36 @@ public class BoxImage implements IBoxBinaryRepresentable {
 		}
 
 		ImageGuard.assertBase64Size( base64String, ImageGuard.getMaxBytes() );
-		byte[] data = Base64.getDecoder().decode( base64String );
+		return fromBytes( Base64.getDecoder().decode( base64String ) );
+	}
+
+	/**
+	 * Creates a BoxImage from the encoded bytes of an image, such as the content of a file or an upload.
+	 *
+	 * @param data The encoded image bytes
+	 *
+	 * @return A new BoxImage instance
+	 *
+	 * @throws IOException         If the image cannot be read
+	 * @throws BoxRuntimeException If the data is not an image or is over the size limits
+	 */
+	public static BoxImage fromBytes( byte[] data ) throws IOException {
+		if ( data.length > ImageGuard.getMaxBytes() ) {
+			throw new BoxRuntimeException( "Image data exceeds the maximum allowed size of " + ImageGuard.getMaxBytes() + " bytes (maxBytes)." );
+		}
 		if ( SvgUtil.hasSvgContent( data ) ) {
-			return fromSvg( data, null, null, "base64 data" );
+			return fromSvg( data, null, null, "binary data" );
 		}
 		ImageGuard.assertWithinLimit( data, ImageGuard.getMaxPixels() );
 		FileType	detectedType	= FileTypeDetector.detectFileType( new ByteArrayInputStream( data ) );
 
 		BoxImage	image;
 		try {
-			image = new BoxImage( ImageIO.read( new ByteArrayInputStream( data ) ), detectedType );
+			BufferedImage decoded = ImageIO.read( new ByteArrayInputStream( data ) );
+			if ( decoded == null ) {
+				throw new BoxRuntimeException( "The data is not a readable image." );
+			}
+			image = new BoxImage( decoded, detectedType );
 		} catch ( OutOfMemoryError e ) {
 			throw new BoxRuntimeException( "Not enough memory to decode the image.", e );
 		}
@@ -1906,12 +1926,18 @@ public class BoxImage implements IBoxBinaryRepresentable {
 	}
 
 	/**
-	 * Gets the image data as a byte array.
+	 * Gets the image data as a byte array, encoded in the format of the source image.
+	 * Images without a source format, or whose format cannot be written, are encoded as PNG.
 	 *
 	 * @return A byte array containing the image data
 	 */
 	public byte[] getBytes() {
-		return this.image.getByteArray();
+		boolean	hasSource	= this.formatOverride != null
+		    || ( this.fileType != null && this.fileType != FileType.Unknown )
+		    || ( this.sourcePath != null && !this.sourcePath.isEmpty() );
+		String	format		= hasSource ? figureOutFormat() : "png";
+
+		return toByteArray( ImageIO.getImageWritersByFormatName( format ).hasNext() ? format : "png" );
 	}
 
 	/**

@@ -467,6 +467,7 @@ This module contributes the following BIFs:
 - [ImageWrite](https://cfdocs.org/ImageWrite)
 - [ImageWriteBase64](https://cfdocs.org/ImageWriteBase64)
 - [IsImage](https://cfdocs.org/IsImage)
+- `IsImageData( data )`: whether binary data, a Base64 string or a data URI decodes to an image
 - [IsImageFile](https://cfdocs.org/IsImageFile)
 
 Most of these BIFs are also implemented as member functions on the `BoxImage` type, so `imageGrayScale( myImage )` can also be written as `myImage.grayScale()`.
@@ -599,6 +600,7 @@ The same bx-image package also runs on [MatchBox](https://github.com/ortus-boxla
 
 - `imageRead( path, [width], [height] )` and `imageNew( path )`: PNG, JPEG, GIF, WebP and SVG (detected by extension or by content)
 - `imageNew( "", width, height, [imageType], [color] )`: blank images
+- `imageNew( binary )` and `isImageData( data )`: images held in memory
 - `imageResize()` / `img.resize()`: SVG images are redrawn at the new size, so they stay sharp
 - `imageGrayScale()` / `img.grayScale()`, `imageInfo()` / `img.info()`, `imageGetPixels()` / `img.getPixels()`, `getReadableImageFormats()`
 

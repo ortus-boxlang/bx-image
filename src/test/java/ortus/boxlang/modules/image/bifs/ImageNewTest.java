@@ -126,4 +126,21 @@ public class ImageNewTest extends BaseIntegrationTest {
 		assertThat( e.getMessage() ).contains( "Unable to load image: D:" );
 	}
 
+	@DisplayName( "It can create an image from binary data" )
+	@Test
+	public void testNewImageFromBinary() {
+		runtime.executeSource( """
+		                       result = ImageNew( fileReadBinary( expandPath( "src/test/resources/logo.png" ) ) ).getWidth();
+		                       """, context );
+
+		assertThat( ( ( Number ) variables.get( result ) ).intValue() ).isGreaterThan( 0 );
+	}
+
+	@DisplayName( "It rejects binary data that is not an image" )
+	@Test
+	public void testNewImageFromInvalidBinary() {
+		assertThrows( BoxRuntimeException.class, () -> runtime.executeSource( """
+		                                                                      result = ImageNew( toBinary( toBase64( "not an image" ) ) );
+		                                                                      """, context ) );
+	}
 }
