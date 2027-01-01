@@ -467,6 +467,7 @@ This module contributes the following BIFs:
 - [ImageWrite](https://cfdocs.org/ImageWrite)
 - [ImageWriteBase64](https://cfdocs.org/ImageWriteBase64)
 - [IsImage](https://cfdocs.org/IsImage)
+- `IsImageData( data )`: whether binary data, a Base64 string or a data URI decodes to an image
 - [IsImageFile](https://cfdocs.org/IsImageFile)
 
 Most of these BIFs are also implemented as member functions on the `BoxImage` type, so `imageGrayScale( myImage )` can also be written as `myImage.grayScale()`.

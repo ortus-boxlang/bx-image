@@ -55,13 +55,13 @@ public class ImageNew extends BIF {
 	}
 
 	/**
-	 * Creates a new BoxImage from a variety of sources: file path, URL, BufferedImage, existing BoxImage,
+	 * Creates a new BoxImage from a variety of sources: file path, URL, binary data, BufferedImage, existing BoxImage,
 	 * or by specifying width, height, image type, and background color.
 	 *
 	 * @param context   The context in which the BIF is being invoked.
 	 * @param arguments Argument scope for the BIF.
 	 *
-	 * @argument.source A BufferedImage, BoxImage, file path, or URL to load the image from.
+	 * @argument.source A BufferedImage, BoxImage, binary image data, file path, or URL to load the image from.
 	 *                  If empty, creates a blank image using width, height, imageType, and color.
 	 *
 	 * @argument.width Width of the new image in pixels. Required when creating a blank image.
@@ -81,13 +81,19 @@ public class ImageNew extends BIF {
 			return new BoxImage( sourceBufferedImage );
 		} else if ( source instanceof BoxImage sourceBoxImage ) {
 			return sourceBoxImage.copy();
+		} else if ( source instanceof byte[] sourceBytes ) {
+			try {
+				return BoxImage.fromBytes( sourceBytes );
+			} catch ( Exception e ) {
+				throw new BoxRuntimeException( "Unable to load image from binary data", e );
+			}
 		}
 
 		CastAttempt<String> castAttempt = StringCaster.attempt( source );
 
 		if ( !castAttempt.wasSuccessful() ) {
 			throw new BoxRuntimeException( "The type: " + source.getClass().getTypeName()
-			    + "cannot be used as the source of an image. You must provide an image, BufferedImage, file path, or url." );
+			    + "cannot be used as the source of an image. You must provide an image, BufferedImage, binary data, file path, or url." );
 		}
 
 		String sourceString = castAttempt.get();

@@ -28,7 +28,7 @@ public class ImageGetBlob extends BIF {
 	}
 
 	/**
-	 * Returns the image as a byte array in the PNG format.
+	 * Returns the image as a byte array in the format of the source image, or PNG when it has none.
 	 *
 	 * @param context   The context in which the BIF is being invoked.
 	 * @param arguments Argument scope for the BIF.
