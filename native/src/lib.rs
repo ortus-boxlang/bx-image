@@ -1485,10 +1485,18 @@ mod tests {
     }
 
     #[test]
-    /// SVG text is drawn with a system font; without one the area would stay empty.
+    /// SVG text is drawn with the system fonts. It names an installed family, because the generic
+    /// ones such as `sans-serif` may point to fonts a machine does not have.
     fn draws_svg_text() {
-        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><text x="4" y="32" font-family="sans-serif" font-size="32">Hi</text></svg>"##;
-        let img = decode("text.svg", svg).unwrap();
+        let mut fonts = usvg::fontdb::Database::new();
+        fonts.load_system_fonts();
+        let family = fonts.faces().next().expect("no system fonts").families[0]
+            .0
+            .clone();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><text x="4" y="32" font-family="'{family}'" font-size="32">Hi</text></svg>"#
+        );
+        let img = decode("text.svg", svg.as_bytes()).unwrap();
         assert!(img.pixels.chunks(4).any(|p| p[3] > 0));
     }
 
