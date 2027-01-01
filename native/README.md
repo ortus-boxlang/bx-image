@@ -9,7 +9,8 @@ Same names and arguments as the JVM backend:
 | Function | Member | Notes |
 | --- | --- | --- |
 | `imageRead( path, [width], [height] )` | | PNG, JPEG, GIF, WebP and SVG, detected by extension or by content. Local files only. With a size, an SVG is drawn straight at it (fitted and centred when both are given) and other formats are resized after decoding. An SVG with neither a viewBox nor an absolute width and height reads as 512 x 512, as on the JVM. |
-| `imageNew( source, [width], [height], [imageType], [color] )` | | A path reads the file. `""` makes a blank image: `imageType` is `rgb`, `argb` or `grayscale`; `color` is `#RRGGBB` or black, white, red, green, blue, gray, yellow, cyan, magenta. An image source is copied. |
+| `imageNew( source, [width], [height], [imageType], [color] )` | | A path reads the file. Binary data is decoded. `""` makes a blank image: `imageType` is `rgb`, `argb` or `grayscale`; `color` is `#RRGGBB` or black, white, red, green, blue, gray, yellow, cyan, magenta. An image source is copied. |
+| `isImageData( [data] )` | | Whether binary data, a Base64 string or a data URI decodes to an image. Never reads a path or URL. |
 | `imageResize( name, width, height, [interpolation] )` | `resize()` | A blank or `0` width or height keeps the aspect ratio. `interpolation` is `bilinear` (default), `bicubic`, `nearest` or `lanczos`. An image read from SVG is redrawn at the new size, so it stays sharp. `blurFactor` is accepted and ignored, as on the JVM. |
 | `imageGrayScale( name )`, `imageGreyScale( name )` | `grayScale()`, `greyScale()` | Like the JVM's `TYPE_BYTE_GRAY` image: composited onto black and opaque. |
 | `imageInfo( name )` | `info()` | `width`, `height`, `source` (the path, or null), and native `format` (detected input format, or null for blank images). No `colormodel`. |

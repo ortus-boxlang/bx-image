@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `isImageData( data )` checks whether binary data, a Base64 string or a data URI decodes to an image. It never reads file paths or URLs.
 - `ImageNew()` accepts binary image data as its source.
+- `isImageData()` and binary input to `imageNew()` also work on the MatchBox backend.
 
 ### Fixed
 
